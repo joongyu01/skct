@@ -281,11 +281,13 @@ function home() {
     <h2>3. 실전 모의고사</h2><p>4개 영역을 이어서 봅니다(${TOTAL}문항 ${TOTAL_MIN}분). 점수와 해설은 전부 끝난 뒤에 나옵니다.</p><button id="mock">시작</button>
     <h2>4. 오답 모음</h2><p>마지막으로 풀었을 때 틀린 문제가 모입니다("모르겠음", "찍음", 시간 안에 답하지 못한 문제 포함). 다시 풀어 맞히면 빠집니다.</p>
     ${w.length ? `<p>${AREAS.map(a => [a, w.filter(q => q.area === a).length]).filter(x => x[1]).map(([a, n]) => `${a} ${n}`).join(' · ')}</p><button id="redo">다시 풀기 (${w.length}문제)</button><button id="wlist">목록 보기</button>` : '<p>아직 오답이 없습니다.</p>'}
+    ${weakHtml()}
     <h2>5. 내 기록</h2><p>네 모드에서 푼 문제가 모두 집계됩니다. 화면에 뜬 문제 중 답하지 않은 문제와 "찍음"으로 표시한 문제는 틀린 것으로 세고, 시간이 끝나 뜨지 못한 문제는 세지 않습니다. 한 번 푼 문제는 기억해 두고 다시 내지 않습니다. 자동 출제 유형은 숫자와 내용이 바뀐 새 문제가 나옵니다.
     기록은 서버에 자동으로 저장되어 아이패드, 아이폰, PC 어디서 열어도 이어집니다.</p>${statsHtml()}<p id="syncstat" role="status"></p><button id="past">영역별 연습·모의고사 지난 결과</button><button id="reset">기록 지우기</button>
     <h2>6. AI 선생님 기록</h2><p>AI 선생님에게 물어본 문제와 대화가 서버에 저장됩니다. 어느 유형을 자주 물어봤는지(어려워한 유형) 모아 보여 줍니다.</p><button id="ailog">AI 선생님 기록 보기</button>`;
   store.onsync();
   aiStatus(document.getElementById('aistat'));
+  document.getElementById('weak')?.addEventListener('click', weakDrill);
   if (w.length) {
     document.getElementById('redo').onclick = () => drill(w);
     document.getElementById('wlist').onclick = () => wrongList(w);
@@ -448,8 +450,52 @@ function wrongList(w) {
   scrollTo(0, 0);
 }
 
-// list가 있으면 오답 다시 풀기: 그 문제들을 차례로 낸다
-function drill(list) {
+// 약한 유형: 내 기록에서 2문제 이상 풀고 정답률 60% 미만인 유형. 2초 안에 넘어간 문제(시간이 끝나 넘어감 등)는 실력이 아니라서 세지 않는다
+function weakTypes() {
+  const st = {};
+  for (const [area, type, , ok, sec] of store.all()) {
+    if (!AREAS.includes(area) || sec != null && sec < 2) continue;
+    const v = st[area + '|' + type] ||= { r: 0, n: 0 };
+    v.n++; v.r += +ok;
+  }
+  return Object.entries(st).filter(([, v]) => v.n >= 2 && v.r / v.n < 0.6)
+    .sort((a, b) => a[1].r / a[1].n - b[1].r / b[1].n).map(([k, v]) => [...k.split('|'), v]);
+}
+function weakHtml() {
+  const ws = weakTypes();
+  return `<h2>4-1. 약한 유형만 풀기</h2><p>${ws.length ? `내 기록에서 정답률 60% 미만인 유형의 새 문제만 섞어 냅니다(익숙해지기와 같은 방식, 그만하기 전까지 계속): ${ws.map(([a, t, v]) => `${esc(t)}(${a} ${Math.round(v.r / v.n * 100)}%)`).join(', ')}</p><button id="weak">시작 (${ws.length}유형)</button>` : '정답률 60% 미만인 유형이 아직 없습니다.</p>'}`;
+}
+// 자동 출제기 중 어느 것이 그 유형을 내는지: 출제기마다 몇 번 뽑아 본다(변형마다 유형 이름이 다르다)
+const GEN_TYPES = {};
+const genTypes = area => GEN_TYPES[area] ||= (() => {
+  const m = new Map();
+  (GEN[area] || []).forEach((_, i) => { for (let k = 0; k < 8; k++) { const t = typeOf({ type: TYPES[area]?.[i], ...genAt(area, i) }); m.set(t, [...new Set([...(m.get(t) || []), i])]); } });
+  return m;
+})();
+// 그 유형의 새 문제 하나를 만드는 함수. 고정 문제와 자동 출제가 둘 다 있으면 반반
+function weakMaker(area, type) {
+  const pool = QUESTIONS.filter(q => q.area === area && typeOf(q) === type), gis = genTypes(area).get(type) || [];
+  const fromGen = () => pickNew(() => {
+    let q;
+    for (let k = 0; k < 30; k++) { const i = pick(gis); q = genAt(area, i); q.type ??= TYPES[area]?.[i]; if (typeOf(q) === type) break; }
+    return q;
+  });
+  if (gis.length && pool.length) return () => Math.random() < 0.5 ? fromGen() : pickNewStatic(pool, 1)[0];
+  return gis.length ? fromGen : pool.length ? () => pickNewStatic(pool, 1)[0] : null;
+}
+function weakDrill() {
+  const makers = weakTypes().map(([a, t]) => [t, weakMaker(a, t)]).filter(x => x[1]);
+  if (!makers.length) return alert('지금 낼 수 있는 약한 유형 문제가 없습니다.');
+  let prev;
+  drill(null, () => { // 같은 유형이 연달아 나오지 않게
+    const opts = makers.filter(m => m[0] !== prev), [t, make] = pick(opts.length ? opts : makers);
+    prev = t;
+    return make();
+  });
+}
+
+// list가 있으면 오답 다시 풀기: 그 문제들을 차례로 낸다. src가 있으면 src()가 주는 문제를 계속 낸다(약한 유형만 풀기)
+function drill(list, src) {
   list &&= [...list];
   const total = list?.length;
   const one = area => {
@@ -474,6 +520,7 @@ function drill(list) {
     }
     let q;
     if (list) q = list.shift();
+    else if (src) q = src();
     else for (let i = 0; i < 6 && (!q || typeOf(q) === last); i++) q = one(pick(AREAS)); // 같은 유형이 연달아 나오지 않게
     last = typeOf(q);
     show(q, 0);
@@ -483,7 +530,7 @@ function drill(list) {
   const show = (q, already) => {
     const limit = CONF[q.area][1] / CONF[q.area][0]; // 실전 문항당 시간
     let answered = false;
-    app.innerHTML = `<div id="bar"><b>${list ? `오답 ${total - list.length}/${total} ` : ''}${q.area} (${limit}초)</b>${CLOCK}<span id="score">맞힌 수 ${right} / ${n}</span></div>${qHtml(q, n)}<div id="fb" aria-live="polite"><button id="submit" disabled>제출</button><button id="idk">모르겠음</button></div><button id="home">그만하기</button>`;
+    app.innerHTML = `<div id="bar"><b>${list ? `오답 ${total - list.length}/${total} ` : src ? '약한 유형 · ' : ''}${q.area} (${limit}초)</b>${CLOCK}<span id="score">맞힌 수 ${right} / ${n}</span></div>${qHtml(q, n)}<div id="fb" aria-live="polite"><button id="submit" disabled>제출</button><button id="idk">모르겠음</button></div><button id="home">그만하기</button>`;
     const stop = stopwatch(q.area, already);
     document.getElementById('home').onclick = () => { flush(); home(); };
     document.getElementById('idk').onclick = () => answer(-1);
