@@ -27,7 +27,7 @@ const keyOf = q => q._k ||= hash(q.q + '|' + q.choices[q.answer]);
 const TAGS = new Set(['P', 'B', 'U', 'BR', 'TABLE', 'TBODY', 'THEAD', 'TR', 'TH', 'TD', 'svg', 'line', 'rect', 'polyline', 'circle', 'text']);
 const NUMS = /^[-\d., ]+$/;
 const ATTRS = { viewBox: NUMS, x: NUMS, y: NUMS, width: NUMS, height: NUMS, x1: NUMS, y1: NUMS, x2: NUMS, y2: NUMS, cx: NUMS, cy: NUMS, r: NUMS, points: NUMS,
-  class: /^(axis|bar|ln|pt|fig)$/, 'text-anchor': /^(start|middle|end)$/ };
+  class: /^(axis|bar|ln|pt|fig|pie)$/, 'text-anchor': /^(start|middle|end)$/ };
 function clean(html) {
   const t = document.createElement('template');
   t.innerHTML = String(html);

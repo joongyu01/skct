@@ -1345,8 +1345,8 @@ const chart = (kind, labels, vals, unit) => {
     vals.map((v, i) => `<text x="${x(i)}" y="${r1(y(v) - 9)}" text-anchor="middle">${won(v)}</text>`).join('') +
     labels.map((l, i) => `<text x="${x(i)}" y="${base + 22}" text-anchor="middle">${l}</text>`).join('') + '</svg>';
 };
-// 받침이 있으면 a(은·이·과), 없으면 b(는·가·와)
-const jo = (w, a, b) => w + ((w.charCodeAt(w.length - 1) - 0xAC00) % 28 ? a : b);
+// 받침이 있으면 a(은·이·과), 없으면 b(는·가·와). 한글이 아닌 끝 글자(A~E 등)는 받침 없이 읽는다(에이와, 비와)
+const jo = (w, a, b) => { const c = w.charCodeAt(w.length - 1) - 0xAC00; return w + (c >= 0 && c < 11172 && c % 28 ? a : b); };
 const YEARS = ['2020년', '2021년', '2022년', '2023년', '2024년'];
 const GRAPH = [ // [막대/꺾은선, 제목, 이름들, 무엇, 단위, 한 칸을 부르는 말, 앞 칸을 부르는 말]
   ['bar', '지점별 판매량', ['A 지점', 'B 지점', 'C 지점', 'D 지점', 'E 지점'], '판매량', '대'],
@@ -1424,3 +1424,175 @@ const shapes = () => {
 };
 GEN['창의수리'].push(shapes);
 TYPES['창의수리'].push('도형 개수');
+
+// ═════════ 교재·후기에서 확인한 유형 추가(2026-11-29) ═════════
+// 근거: 자연수 해는 2026년 5월 응시 후기("자연수 x 구하는 문제"), 간격·연속 증감·단계별 백분율·교차표 평균·구간 시간은 고시넷 메인트 모의,
+// 도형 각도·내접원은 에듀윌 2027 메인트 "최신 기출 유형" 표, 할푼리는 메인트 강의 소개, 합답형·원그래프는 애드투 메인트 자료해석 강의
+// 해설은 기초가 약한 사람도 따라오게 작은 단계로 쓴다
+
+// 자연수 해: 두 물건을 각각 1개 이상 사서 총액을 정확히 맞춘다. 가능한 (개수, 개수)를 직접 늘어놓으면 풀린다
+const natural = () => {
+  let p, q, N, sols;
+  do {
+    p = pick([300, 400, 500, 600, 700, 800]); q = pick([500, 700, 900, 1000, 1200, 1500]); N = R(20, 90) * 100; sols = [];
+    for (let x = 1; x * p < N; x++) if ((N - x * p) % q === 0) sols.push([x, (N - x * p) / q]);
+  } while (p === q || sols.length < 2 || sols.length > 5);
+  const [a, b] = pick([['사탕', '초콜릿'], ['볼펜', '공책'], ['우유', '빵'], ['장갑', '마스크']]), most = pick([true, false]);
+  const list = sols.map(([x, y]) => `${a} ${x}개·${b} ${y}개`).join(', ');
+  const q0 = `한 개에 ${won(p)}원인 ${jo(a, '과', '와')} 한 개에 ${won(q)}원인 ${jo(b, '을', '를')} 각각 1개 이상 사고 모두 ${won(N)}원을 냈다. `;
+  if (most) {
+    const x = Math.max(...sols.map(s => s[0]));
+    return numQ('창의수리', q0 + `${jo(a, '을', '를')} 가장 많이 샀을 때 ${jo(a, '은', '는')} 몇 개인가?`, x,
+      `${jo(b, '을', '를')} 1개, 2개, …로 늘려 가며 남은 돈이 ${won(p)}원으로 나누어떨어지는지 본다. 가능한 경우: ${list}. 그중 ${jo(a, '이', '가')} 가장 많은 것은 ${x}개.`,
+      { fmt: v => v + '개', wrongs: [...sols.map(s => s[0]), Math.floor(N / p)] });
+  }
+  return numQ('창의수리', q0 + '두 물건의 개수로 가능한 경우는 모두 몇 가지인가?', sols.length,
+    `${jo(b, '을', '를')} 1개씩 늘려 가며 남은 돈이 ${won(p)}원으로 나누어떨어지는지 본다. 가능한 경우: ${list} → ${sols.length}가지.`,
+    { fmt: v => v + '가지', max: 9 });
+};
+
+// 간격(나무 심기): 길이 ÷ 간격 = 칸 수. 직선에서 양 끝에 심으면 칸 수 + 1, 양 끝을 비우면 칸 수 − 1, 원 둘레면 칸 수 그대로
+const trees = () => {
+  const d = pick([4, 5, 6, 8, 10, 12, 15]), k = R(8, 30), L = d * k, mode = R(0, 3);
+  const [q, ans, why] = [
+    [`길이 ${won(L)}m인 도로 한쪽에 ${d}m 간격으로 나무를 심으려고 한다. 도로의 양 끝에도 심을 때 필요한 나무는 몇 그루인가?`, k + 1, `칸이 ${k}개이고, 나무는 칸보다 1그루 많다(양 끝 포함) → ${k + 1}그루.`],
+    [`길이 ${won(L)}m인 도로 한쪽에 ${d}m 간격으로 나무를 심으려고 한다. 도로의 양 끝에는 심지 않을 때 필요한 나무는 몇 그루인가?`, k - 1, `칸이 ${k}개이고, 양 끝을 비우면 나무는 칸보다 1그루 적다 → ${k - 1}그루.`],
+    [`길이 ${won(L)}m인 도로 양쪽에 ${d}m 간격으로 나무를 심으려고 한다. 도로의 양 끝에도 심을 때 필요한 나무는 모두 몇 그루인가?`, 2 * (k + 1), `한쪽에 칸 ${k}개 + 1 = ${k + 1}그루, 양쪽이니 × 2 → ${2 * (k + 1)}그루.`],
+    [`둘레가 ${won(L)}m인 원 모양 호수 둘레에 ${d}m 간격으로 가로등을 세우려고 한다. 가로등은 몇 개 필요한가?`, k, `원은 시작점과 끝점이 만나서 가로등 수 = 칸 수 → ${k}개.`],
+  ][mode];
+  return numQ('창의수리', q, ans, `칸 수 = ${won(L)} ÷ ${d} = ${k}. ${why}`, { fmt: v => v + (mode === 3 ? '개' : '그루'), wrongs: [k, k + 1, k - 1, 2 * k, 2 * (k + 1)] });
+};
+
+// 연속 증감: 늘어난 값에 다시 비율을 곱한다. 퍼센트를 그냥 더하면 함정 보기
+const chain = () => {
+  if (pick([true, false])) {
+    const base = R(1, 9) * 10000, r = pick([5, 10, 20]), m1 = base * (100 + r) / 100, ans = base * (100 + r) ** 2 / 10000;
+    return numQ('창의수리', `이번 달 방문객은 ${won(base)}명이다. 방문객이 매달 전달보다 ${r}%씩 늘어난다면 2달 뒤 방문객은 몇 명인가?`, ans,
+      `1달 뒤 ${won(base)} × ${(100 + r) / 100} = ${won(m1)}명, 2달 뒤 ${won(m1)} × ${(100 + r) / 100} = ${won(ans)}명. ${r}% + ${r}% = ${2 * r}%로 한 번에 더하면 ${won(base * (100 + 2 * r) / 100)}명이 되어 틀린다.`,
+      { fmt: v => won(v) + '명', step: base / 100 * pick([1, 2]), wrongs: [base * (100 + 2 * r) / 100] });
+  }
+  let base, a, b, up, ans;
+  do { base = R(2, 20) * 1000; a = pick([10, 20, 25, 30, 40, 50]); b = pick([10, 20, 25, 30, 40]); up = base * (100 + a) / 100; ans = up * (100 - b) / 100; } while (!Number.isInteger(up) || !Number.isInteger(ans) || a === b);
+  return numQ('창의수리', `${won(base)}원인 상품의 가격을 ${a}% 올렸다가, 오른 가격에서 다시 ${b}% 내렸다. 최종 가격은 얼마인가?`, ans,
+    `${a}% 올린 값 ${won(base)} × ${(100 + a) / 100} = ${won(up)}원, 여기서 ${b}% 내리면 ${won(up)} × ${(100 - b) / 100} = ${won(ans)}원. ${a} − ${b} = ${a - b}%로 한 번에 계산하면 틀린다.`,
+    { fmt: v => won(v) + '원', step: pick([100, 200]), wrongs: [base * (100 + a - b) / 100] });
+};
+
+// 단계별 백분율: 100개(또는 1,000개)라고 놓고 단계마다 남는 수를 센다
+const stagePct = () => {
+  let a, b, c;
+  do { a = pick([60, 70, 80, 90]); b = pick([20, 40, 50, 60]); c = pick([25, 30, 40, 50, 60, 80]); } while ((a * b) % 100 || (a * b * c) % 10000);
+  const s1 = a * b / 100, ans = a * b * c / 10000;
+  return numQ('창의수리', `어느 공장에서 만든 부품의 ${a}%가 1차 검사를 통과했고, 통과한 부품 중 ${b}%가 2차 검사로 넘어갔으며, 그중 ${c}%가 최종 합격했다. 최종 합격한 부품은 처음 부품의 몇 %인가?`, ans,
+    `처음을 100개로 놓는다. 1차 통과 ${a}개 → 그중 ${b}%는 ${s1}개 → 그중 ${c}%는 ${ans}개. 100개 중 ${ans}개이므로 ${ans}%.`,
+    { fmt: v => v + '%', wrongs: [s1, b * c / 100].filter(Number.isInteger) });
+};
+
+// 도형 각도: n각형은 한 꼭짓점에서 대각선을 그으면 삼각형 (n − 2)개로 나뉜다
+const angles = () => {
+  const n = pick([5, 6, 8, 9, 10, 12]), mode = R(0, 2), sumA = (n - 2) * 180;
+  const name = `${n === 5 ? '오' : n === 6 ? '육' : n === 8 ? '팔' : n === 9 ? '구' : n === 10 ? '십' : '십이'}각형`;
+  const [q, ans, why, wr] = [
+    [`${name}의 내각의 크기의 합은?`, sumA, `한 꼭짓점에서 대각선을 그으면 삼각형 ${n - 2}개로 나뉜다. 삼각형 하나의 내각 합은 180° → ${n - 2} × 180 = ${sumA}°.`, [n * 180, (n - 1) * 180]],
+    [`정${name}의 한 내각의 크기는?`, sumA / n, `내각의 합 (${n} − 2) × 180 = ${sumA}°를 ${n}개로 똑같이 나눈다 → ${sumA} ÷ ${n} = ${sumA / n}°.`, [360 / n]],
+    [`정${name}의 한 외각의 크기는?`, 360 / n, `외각을 모두 더하면 어떤 다각형이든 360°다 → 360 ÷ ${n} = ${360 / n}°.`, [sumA / n, 180 / n]],
+  ][mode];
+  return numQ('창의수리', q, ans, why, { fmt: v => v + '°', step: pick([5, 10, 15]), wrongs: wr.filter(Number.isInteger) });
+};
+
+// 내접원: 삼각형 넓이 = 반지름 × 둘레 ÷ 2. 직각삼각형이면 넓이를 바로 구할 수 있다
+const incircle = () => {
+  const k = pick([1, 2, 3]), [a, b, c] = pick([[3, 4, 5], [5, 12, 13], [8, 15, 17], [7, 24, 25]]).map(x => x * k), S = a * b / 2, P = a + b + c, r = 2 * S / P;
+  if (pick([true, false])) return numQ('창의수리', `세 변의 길이가 ${a}cm, ${b}cm, ${c}cm인 직각삼각형에 꼭 맞게 들어가는 원(내접원)의 반지름은?`, r,
+    `삼각형 넓이 = 반지름 × 둘레 ÷ 2. 넓이 = ${a} × ${b} ÷ 2 = ${S}, 둘레 = ${P} → 반지름 = ${S} × 2 ÷ ${P} = ${r}cm.`, { fmt: v => v + 'cm', wrongs: [c / 2, a * b / c].filter(Number.isInteger) });
+  return numQ('창의수리', `반지름이 ${r}cm인 원이 꼭 맞게 들어가 있는(내접하는) 삼각형의 둘레가 ${P}cm일 때, 삼각형의 넓이는?`, S,
+    `삼각형 넓이 = 반지름 × 둘레 ÷ 2 = ${r} × ${P} ÷ 2 = ${S}cm².`, { fmt: v => v + 'cm²', step: pick([2, 3, 6]), wrongs: [r * P, r * r * 3] });
+};
+
+// 할푼리: 할 = 10%, 푼 = 1%, 리 = 0.1%. 값은 10배 한 정수로 다룬다
+const hpl = () => {
+  let base, h, p, l, t;
+  do { base = R(2, 60) * 20; h = R(0, 3); p = R(0, 9); l = pick([0, 0, 5]); t = h * 100 + p * 10 + l; } while (!h && !p || (base * t) % 100);
+  const label = [h && h + '할', p && p + '푼', l && l + '리'].filter(Boolean).join(' '), ans10 = base * t / 100, f = v => won(v / 10);
+  return numQ('창의수리', `${won(base)}의 ${jo(label, '은', '는')} 얼마인가?`, ans10,
+    `할 = 10%, 푼 = 1%, 리 = 0.1%이다. ${label} = ${t / 10}% → ${won(base)} × ${t / 1000} = ${f(ans10)}.`,
+    { fmt: f, step: pick([5, 10, 20]), wrongs: [ans10 * 10, Math.round(ans10 / 10)] });
+};
+GEN['창의수리'].push(natural, trees, chain, stagePct, angles, incircle, hpl);
+TYPES['창의수리'].push('자연수 해', '간격(나무 심기)', '연속 증감', '단계별 백분율', '도형 각도', '내접원', '할푼리');
+
+// 합답형: ㄱ~ㄹ 네 문장의 참·거짓을 따로 가린 뒤 옳은 것만 모두 고른다. 보기 다섯 개는 ㄱㄴ·ㄱㄷ 같은 조합이다
+const combo = () => {
+  const ys = [2022, 2023, 2024], names = ['A', 'B', 'C', 'D'];
+  const [unit, label] = pick([['공장', '생산량(톤)'], ['지점', '매출액(억 원)'], ['지역', '방문객(만 명)']]);
+  let v;
+  do { v = Object.fromEntries(names.map(n => [n, ys.map(() => R(20, 95) * 10)])); } while (new Set(names.flatMap(n => v[n])).size < 12);
+  const makers = [
+    () => { const n = pick(names), i = R(1, 2), up = pick([true, false]); return [`${ys[i]}년 ${n}의 값은 전년보다 ${up ? '늘었다' : '줄었다'}.`, (v[n][i] > v[n][i - 1]) === up, `${n}: ${v[n][i - 1]} → ${v[n][i]}`]; },
+    () => { const i = R(0, 2), n = pick(names), top = names.reduce((a, b) => v[a][i] > v[b][i] ? a : b); return [`${ys[i]}년 값이 가장 큰 ${unit}은 ${n}이다.`, top === n, `${ys[i]}년 가장 큰 것은 ${top}(${v[top][i]})`]; },
+    () => { const i = R(0, 2), [n, m] = shuffle(names), k = pick([1.5, 2]), r = v[n][i] / v[m][i]; return Math.abs(r - k) < 0.1 * k ? null : [`${ys[i]}년 ${n}의 값은 ${m}의 ${k}배 이상이다.`, r >= k, `${v[n][i]} ÷ ${v[m][i]} ≈ ${r.toFixed(2)}`]; },
+    () => { const n = pick(names); return [`${n}의 값은 해마다 늘었다.`, v[n][1] > v[n][0] && v[n][2] > v[n][1], `${n}: ${v[n].join(' → ')}`]; },
+    () => { const i = R(0, 2), s = sum(names.map(n => v[n][i])), N = s + pick([0, 0, 1, -1]) * R(1, 4) * 10; return [`${ys[i]}년 네 ${unit}의 합계는 ${won(N)}이다.`, N === s, `${ys[i]}년 합계 ${won(s)}`]; },
+    () => { const i = R(0, 2), [n, m] = shuffle(names).slice(0, 2).sort(), d = Math.abs(v[n][i] - v[m][i]), N = d + pick([0, 0, 1, -1]) * R(1, 3) * 10; return N <= 0 ? null : [`${ys[i]}년 ${n}와 ${m}의 차이는 ${N}이다.`, N === d, `차이 ${d}`]; },
+  ];
+  const t = pick([2, 2, 3]), want = shuffle([...Array(4)].map((_, i) => i < t)), used = new Set(), st = [];
+  for (let g = 0; g < 400 && st.length < 4; g++) {
+    const m = R(0, makers.length - 1), s = makers[m]();
+    if (s && !used.has(m) && s[1] === want[st.length]) { used.add(m); st.push(s); }
+  }
+  if (st.length < 4) return combo();
+  const L = ['ㄱ', 'ㄴ', 'ㄷ', 'ㄹ'], right = L.filter((_, i) => st[i][1]).join(', ');
+  const all = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3], [0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]].map(c => c.map(i => L[i]).join(', '));
+  const choices = [right, ...shuffle(all.filter(c => c !== right)).slice(0, 4)].sort();
+  return { area: '자료해석', q: `<p><b>${unit}별 ${label}</b></p>` + T([unit, ...ys.map(y => y + '년')], names.map(n => [n, ...v[n]])) +
+      `<p>${st.map((s, i) => `${L[i]}. ${s[0]}`).join('<br>')}</p>위 자료에 대한 설명으로 옳은 것을 모두 고른 것은?`,
+    choices, answer: choices.indexOf(right), explain: st.map((s, i) => `${L[i]} ${s[1] ? '옳음' : '틀림'}(${s[2]})`).join(', ') + `. 옳은 것은 ${right}.` };
+};
+
+// 교차표 조건 평균: 조건에 맞는 줄만 남기고, (점수 × 사람 수)의 합 ÷ 사람 수. 값은 10배 한 정수로 다룬다
+const crossAvg = () => {
+  const rows = [8, 9, 10], cols = [6, 7, 8, 9, 10], cut = pick([9, 10]);
+  let c, n, s;
+  do { c = rows.map(() => cols.map(() => R(0, 6))); const keep = rows.map((r, i) => r >= cut ? c[i] : null).filter(Boolean); n = sum(keep.flat()); s = sum(keep.flatMap(row => row.map((x, j) => x * cols[j]))); } while (!n || (s * 10) % n || n < 4);
+  const ans = s * 10 / n, f = v => (v / 10).toFixed(1) + '점';
+  const terms = rows.flatMap((r, i) => r >= cut ? cols.map((sc, j) => c[i][j] ? `${sc}×${c[i][j]}` : '').filter(Boolean) : []);
+  return numQ('자료해석', `<p><b>직원 근태점수와 실적점수</b> (단위: 명)</p>` + T(['근태＼실적', ...cols.map(x => x + '점')], rows.map((r, i) => [r + '점', ...c[i]])) +
+      `근태점수가 ${cut}점${cut === 10 ? '인' : ' 이상인'} 직원들의 실적점수 평균은?`, ans,
+    `근태 ${cut === 10 ? '10점' : '9점·10점'} 줄만 본다. 사람 수 ${n}명, 점수 합 = ${terms.join(' + ')} = ${s}점 → ${s} ÷ ${n} = ${f(ans)}.`,
+    { fmt: f, step: pick([1, 2, 3]), max: 100 });
+};
+
+// 구간 시간: km를 m로 바꾼 뒤(×1,000) 시간 = 거리 ÷ 속력을 구간마다 더한다
+const legTime = () => {
+  const legs = [['수영', [50, 60, 75, 100]], ['자전거', [400, 500, 600, 750]], ['달리기', [150, 180, 200, 250]]];
+  let segs;
+  do { segs = legs.map(([nm, vs]) => { const sp = pick(vs), t = R(10, 80); return [nm, sp * t / 1000, sp, t]; }); } while (segs.some(s => !Number.isInteger(s[1] * 10)));
+  const tot = sum(segs.map(s => s[3])), hm = m => [m >= 60 && `${Math.floor(m / 60)}시간`, m % 60 && `${m % 60}분`].filter(Boolean).join(' ');
+  return numQ('자료해석', `<p><b>철인 경기 구간별 기록</b></p>` + T(['구간', '거리(km)', '평균 속력(m/분)'], segs.map(s => [s[0], s[1], s[2]])) + '세 구간을 쉬지 않고 이어서 갔을 때 걸린 시간은 모두 얼마인가?', tot,
+    'km를 m로 바꾼 뒤(× 1,000) 거리 ÷ 속력. ' + segs.map(s => `${s[0]} ${won(s[1] * 1000)}m ÷ ${s[2]} = ${s[3]}분`).join(', ') + ` → 합 ${tot}분 = ${hm(tot)}.`,
+    { fmt: hm, step: pick([2, 4, 5]) });
+};
+
+// 원그래프: 전체 수 × 비율로 실제 수를 구한다. 그림은 원과 경계선, 칸마다 이름과 %만 적는다
+const pie = () => {
+  let p;
+  do { p = [R(2, 9), R(2, 9), R(2, 9), R(1, 6)].map(x => x * 5); } while (sum(p) >= 100 || 100 - sum(p) < 5 || new Set([...p, 100 - sum(p)]).size < 5);
+  p.push(100 - sum(p));
+  const names = ['A', 'B', 'C', 'D', 'E'], N = pick([200, 400, 500, 600, 800, 1000, 1200]), [what, unit] = pick([['선호 제품 설문', '명'], ['부서별 인원 구성', '명'], ['불량 원인별 비율', '건']]);
+  const cx = 160, cy = 140, rr = 95, pt = (deg, rad) => [r1(cx + rad * Math.sin(deg * Math.PI / 180)), r1(cy - rad * Math.cos(deg * Math.PI / 180))];
+  let acc = 0, svg = `<svg class="pie" viewBox="0 0 320 280"><circle class="axis" cx="${cx}" cy="${cy}" r="${rr}"/>`;
+  p.forEach((x, i) => {
+    const [ex, ey] = pt(acc * 3.6, rr), [lx, ly] = pt((acc + x / 2) * 3.6, x <= 10 ? 116 : 58); // 좁은 칸(10% 이하)은 글자가 경계선에 걸려 원 밖에 쓴다
+    svg += `<line class="axis" x1="${cx}" y1="${cy}" x2="${ex}" y2="${ey}"/><text x="${lx}" y="${ly + 5}" text-anchor="middle">${names[i]} ${x}%</text>`;
+    acc += x;
+  });
+  svg += '</svg>';
+  const [a, b] = shuffle([0, 1, 2, 3, 4]).slice(0, 2), one = pick([true, false]), cnt = i => N * p[i] / 100;
+  if (one) return numQ('자료해석', `<p><b>${what}</b> (전체 ${won(N)}${unit})</p>${svg}${names[a]}에 해당하는 수는?`, cnt(a),
+    `${won(N)} × ${p[a]}% = ${won(N)} × ${p[a] / 100} = ${won(cnt(a))}${unit}.`, { fmt: v => won(v) + unit, step: N / 100 * 5, wrongs: [p[a]] });
+  return numQ('자료해석', `<p><b>${what}</b> (전체 ${won(N)}${unit})</p>${svg}${jo(names[a], '과', '와')} ${names[b]}의 수 차이는?`, Math.abs(cnt(a) - cnt(b)),
+    `비율 차이 ${Math.abs(p[a] - p[b])}%만 먼저 구한다 → ${won(N)} × ${Math.abs(p[a] - p[b]) / 100} = ${won(Math.abs(cnt(a) - cnt(b)))}${unit}.`,
+    { fmt: v => won(v) + unit, step: N / 100 * 5, wrongs: [Math.abs(p[a] - p[b])] });
+};
+GEN['자료해석'].push(combo, crossAvg, legTime, pie);
+TYPES['자료해석'].push('합답형', '교차표 평균', '구간 시간', '원그래프');
